@@ -1,5 +1,7 @@
 function [ecg, fs, t] = load_ecg(record_name, num_samples)
-% LOAD_ECG Load MIT-BIH Record directly from .dat and .hea files
+% LOAD_ECG Load the first lead of an MIT-BIH record from its .dat and .hea files
+%   The MIT-BIH Arrhythmia recordings are stored in WFDB format 212: two
+%   12-bit two's-complement samples (one per lead) packed into 3 bytes.
 
     if nargin < 1
         record_name = '100';
@@ -7,17 +9,26 @@ function [ecg, fs, t] = load_ecg(record_name, num_samples)
     
     % Load header to get info
     hea_file = [record_name '.hea'];
-    if ~exist(hea_file, 'file')
-        error('File %s not found. Make sure 100.dat and 100.hea are in the folder.', hea_file);
+    dat_file = [record_name '.dat'];
+    if ~exist(hea_file, 'file') || ~exist(dat_file, 'file')
+        error('Record %s not found. Make sure %s and %s are in the folder.', ...
+              record_name, dat_file, hea_file);
+    end
+    if isempty(regexp(fileread(hea_file), '\.dat\s+212\s', 'once'))
+        error('Record %s is not stored in format 212.', record_name);
     end
     
-    % Read the signal using simple method for MIT-BIH format
-    fid = fopen([record_name '.dat'], 'r');
-    val = fread(fid, [2, inf], 'int16')';   % 2 leads, read all samples
+    % Each row holds 3 bytes = one sample from each of the 2 leads
+    fid = fopen(dat_file, 'r');
+    raw = fread(fid, [3, inf], 'uint8')';
     fclose(fid);
-    
-    % Take Lead I (first column) and convert to mV
-    ecg = (val(:,1) - 1024) / 200;   % Standard scaling for MIT-BIH
+
+    % First lead: byte 1 is the low 8 bits, low nibble of byte 2 the high 4 bits
+    val = raw(:,1) + 256 * bitand(raw(:,2), 15);
+    val(val > 2047) = val(val > 2047) - 4096;   % 12-bit two's complement
+
+    % Convert to mV (gain = 200 adu/mV, zero level = 1024, from the .hea file)
+    ecg = (val - 1024) / 200;
     ecg = ecg(:);                     % Make sure it's a column vector
     
     fs = 360;                         % Sampling frequency

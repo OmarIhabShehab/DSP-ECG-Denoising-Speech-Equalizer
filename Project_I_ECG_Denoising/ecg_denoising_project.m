@@ -6,7 +6,8 @@ clear; close all; clc;
 set(0, 'DefaultFigureWindowStyle', 'docked');  % All figures open as tabs
 
 %% 1. LOAD ECG SIGNAL
-[ecg_raw, fs, t] = load_ecg('100', 15000);
+record = '106';      % MIT-BIH record to process ('100' or '106')
+[ecg_raw, fs, t] = load_ecg(record, 15000);
 fprintf('Sampling Frequency = %d Hz\n', fs);
 
 %% 2. DISPLAY ORIGINAL ECG SIGNAL
@@ -16,13 +17,13 @@ plot(t, ecg_display, 'b', 'LineWidth', 1);
 xlim([0 8]);
 xlabel('Time (Seconds)');
 ylabel('Amplitude');
-title('Raw ECG Signal Segment (Record 106)');
+title(['Raw ECG Signal Segment (Record ' record ')']);
 grid on;
 
 %% 3. FILTER SPECIFICATIONS
 hp_cutoff  = 0.5;    % Hz - removes baseline wander below 0.5 Hz
 lp_cutoff  = 100;    % Hz - removes EMG noise above 100 Hz
-notch_freq = 50;     % Hz - removes power-line interference
+notch_freq = 60;     % Hz - power-line interference (MIT-BIH was recorded in the USA)
 fir_order  = 1000;   % High order needed for sharp rolloff at very low cutoff
 Rp         = 0.5;    % dB - passband ripple (Chebyshev)
 Rs         = 40;     % dB - required stopband attenuation
@@ -64,7 +65,7 @@ fprintf('Butterworth Filters Designed (HPF=4, LPF=20) — SOS form\n');
 fprintf('Chebyshev Type-I Filters Designed (HPF=4, LPF=15) — SOS form\n');
 
 %% 8. NOTCH FILTER
-% Q = f0/BW — Q=25 gives 2 Hz bandwidth, sufficient to remove 50 Hz line noise
+% Q = f0/BW — Q=25 gives 2.4 Hz bandwidth, sufficient to remove the line noise
 Q_notch = 25;
 wo      = notch_freq / (fs/2);
 bw      = wo / Q_notch;
@@ -96,7 +97,7 @@ analyze_filter(b_hp_but,       a_hp_but,  fs, 'Butterworth High-pass');
 analyze_filter(b_hp_cheb,      a_hp_cheb, fs, 'Chebyshev Type-I High-pass');
 
 % Notch filter
-analyze_filter(b_notch, a_notch, fs, 'IIR Notch Filter 50 Hz');
+analyze_filter(b_notch, a_notch, fs, sprintf('IIR Notch Filter %d Hz', notch_freq));
 
 % Low-pass filters
 analyze_filter(lp_fir,         1,         fs, 'FIR (Kaiser) Low-pass');
@@ -113,11 +114,11 @@ verify_filter_specs(b_hp_but,  a_hp_but,  fs, hp_cutoff, 'high', Rs, 'Butterwort
 verify_filter_specs(b_hp_cheb, a_hp_cheb, fs, hp_cutoff, 'high', Rs, 'Chebyshev HPF');
 
 % Notch filter
-[Hn, fn]    = freqz(b_notch, a_notch, 4096, fs);
-[~, idx]    = min(abs(fn - notch_freq));
-notch_atten = -20*log10(abs(Hn(idx)));
-fprintf('Notch Filter: Attenuation at 50 Hz = %.2f dB [%s]\n', ...
-        notch_atten, iff(notch_atten >= Rs, 'PASS ✓', 'CHECK'));
+% (evaluated exactly at the notch frequency, not at the nearest FFT bin)
+Hn          = freqz(b_notch, a_notch, [notch_freq notch_freq], fs);
+notch_atten = -20*log10(abs(Hn(1)) + eps);
+fprintf('Notch Filter: Attenuation at %d Hz = %.2f dB [%s]\n', ...
+        notch_freq, notch_atten, iff(notch_atten >= Rs, 'PASS ✓', 'CHECK'));
 
 % Low-pass filters
 verify_filter_specs(lp_fir,    1,         fs, lp_cutoff, 'low', Rs, 'FIR Kaiser LPF');
@@ -140,21 +141,21 @@ ecg_hamming = filtfilt(lp_fir_hamming, 1, ecg_hamming);
 fprintf('Hamming Filtering Complete\n');
 
 % Butterworth — SOS form prevents numerical overflow at order 20
-ecg_but = filtfilt(sos_hp_but, g_hp_but, ecg_raw);
+ecg_but = filtfilt_sos(sos_hp_but, g_hp_but, ecg_raw, 5*fs);
 ecg_but = filtfilt(b_notch, a_notch, ecg_but);
-ecg_but = filtfilt(sos_lp_but, g_lp_but, ecg_but);
+ecg_but = filtfilt_sos(sos_lp_but, g_lp_but, ecg_but, 5*fs);
 fprintf('Butterworth Filtering Complete (SOS)\n');
 
 % Chebyshev — SOS form prevents numerical overflow at order 15
-ecg_cheb = filtfilt(sos_hp_cheb, g_hp_cheb, ecg_raw);
+ecg_cheb = filtfilt_sos(sos_hp_cheb, g_hp_cheb, ecg_raw, 5*fs);
 ecg_cheb = filtfilt(b_notch, a_notch, ecg_cheb);
-ecg_cheb = filtfilt(sos_lp_cheb, g_lp_cheb, ecg_cheb);
+ecg_cheb = filtfilt_sos(sos_lp_cheb, g_lp_cheb, ecg_cheb, 5*fs);
 fprintf('Chebyshev Filtering Complete (SOS)\n');
 
 %% 13. TIME DOMAIN COMPARISON
 figure('Name', 'Time Domain Comparison');
 tl = tiledlayout(5, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
-title(tl, 'ECG Signal Denoising Results - MIT-BIH Record 106', ...
+title(tl, ['ECG Signal Denoising Results - MIT-BIH Record ' record], ...
       'FontSize', 14, 'FontWeight', 'bold');
 
 nexttile; plot(t, ecg_raw,     'b', 'LineWidth', 1.2); xlim([0,5]);
@@ -188,9 +189,10 @@ plot(f_psd, 10*log10(pxx_cheb),    'm', 'LineWidth', 1);
 xlim([0, 120]); grid on;
 xlabel('Frequency (Hz)'); ylabel('Power/Frequency (dB/Hz)');
 title('Power Spectral Density Comparison (Welch Method)');
-legend('Raw ECG', 'FIR (Kaiser)', 'FIR (Hamming)', 'Butterworth', 'Chebyshev');
+legend('Raw ECG', 'FIR (Kaiser)', 'FIR (Hamming)', 'Butterworth', 'Chebyshev', ...
+       'AutoUpdate', 'off');
 xline(hp_cutoff,  'k--', 'Baseline Cutoff');
-xline(notch_freq, 'r--', '50 Hz Notch');
+xline(notch_freq, 'r--', sprintf('%d Hz Notch', notch_freq));
 xline(lp_cutoff,  'g--', '100 Hz Cutoff');
 
 %% 15. SPECTROGRAM COMPARISON
@@ -218,13 +220,14 @@ legend('Raw ECG', 'FIR (Kaiser)', 'FIR (Hamming)', 'Butterworth', 'Chebyshev');
 grid on;
 
 %% 17. SNR IMPROVEMENT
-% SNR computed as signal power in ECG band (0.5-40 Hz) vs noise outside it
+% SNR computed as signal power in ECG band (0.5-40 Hz) vs noise outside it.
+% The same noise bands are used before and after filtering.
 % Improvement = SNR after filtering - SNR of raw signal
 fprintf('\n==================================== SNR RESULTS ====================================\n');
 
 ecg_raw_dc  = ecg_raw - mean(ecg_raw);
 P_sig_raw   = bandpower(ecg_raw_dc, fs, [0.5 40]);
-P_noise_raw = bandpower(ecg_raw_dc, fs, [0 0.5]) + bandpower(ecg_raw_dc, fs, [100 fs/2]);
+P_noise_raw = bandpower(ecg_raw_dc, fs, [0 0.5]) + bandpower(ecg_raw_dc, fs, [40 fs/2]);
 snr_raw     = 10*log10(P_sig_raw / max(P_noise_raw, eps));
 fprintf('Raw Signal  : SNR = %.2f dB\n\n', snr_raw);
 
@@ -261,7 +264,15 @@ for i = 1:length(snr_improvement)
          'FontWeight', 'bold', 'FontSize', 10);
 end
 
-%% 19. COMPUTATIONAL COMPLEXITY
+%% 19. SAVE FIGURES
+% Export every figure to Project_I_outputs, named after its window
+out_dir = fullfile('..', 'Project_I_outputs');
+figs    = findobj('Type', 'figure');
+for i = 1:numel(figs)
+    exportgraphics(figs(i), fullfile(out_dir, [figs(i).Name '.png']), 'Resolution', 150);
+end
+
+%% 20. COMPUTATIONAL COMPLEXITY
 fprintf('\n==================================== COMPUTATIONAL COMPLEXITY ====================================\n');
 fprintf('FIR Order (%d): %d multiplications/sample\n', fir_order, fir_order+1);
 fprintf('FIR Latency = %.1f ms  (offline only — not suitable for real-time)\n', (fir_order/2)/fs*1000);
@@ -271,6 +282,15 @@ fprintf('Note: SOS prevents numerical overflow for high-order IIR filters.\n');
 fprintf('\nPROJECT PART I COMPLETED SUCCESSFULLY\n');
 
 %% ====================== FUNCTIONS ======================
+
+function y = filtfilt_sos(sos, g, x, npad)
+% Zero-phase SOS filtering with the signal extended by npad samples per side.
+% filtfilt() extends each second-order section by only a few samples, which
+% leaves a large start-up transient for sharp filters (Chebyshev LPF).
+    x_ext = [2*x(1) - x(npad+1:-1:2); x; 2*x(end) - x(end-1:-1:end-npad)];
+    y     = filtfilt(sos, g, x_ext);
+    y     = y(npad+1:end-npad);
+end
 
 function analyze_filter(b, a, fs, name)
     figure('Name', name, 'Color', [0.15 0.15 0.15]);
