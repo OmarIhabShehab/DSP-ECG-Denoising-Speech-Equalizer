@@ -144,11 +144,11 @@ Both projects are available as **interactive web-based applications**:
 
 ## 👥 Team
 
-| Name | ID |
-|---|---|
-| Omar Ihab Fared Abdo | 202401437 |
-| Ahmed Hany Darwish | 202400731 |
-| Abdullah Hossam | 202402212 |
+| Name |
+|---|
+| Omar Ihab Fared Abdo |
+| Ahmed Hany Darwish |
+| Abdullah Hossam |
 
 Undergraduate project — Communications & Information Dept.
 **University of Science and Technology, Zewail City**
