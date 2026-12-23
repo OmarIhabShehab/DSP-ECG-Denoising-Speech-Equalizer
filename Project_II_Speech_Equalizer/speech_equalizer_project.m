@@ -326,7 +326,7 @@ plot(t_axis(1:seg_end), x_orig(1:seg_end), 'LineWidth', 1.2);
 title('Original Signal'); xlabel('Time (s)'); ylabel('Amplitude'); grid on;
 
 subplot(2,1,2);
-plot(t_axis(1:seg_end), x_eq(1:seg_end), 'LineWidth', 1.2, 'Colosr', [0.85 0.33 0.1]);
+plot(t_axis(1:seg_end), x_eq(1:seg_end), 'LineWidth', 1.2, 'Color', [0.85 0.33 0.1]);
 title('Equalized Signal'); xlabel('Time (s)'); ylabel('Amplitude'); grid on;
 
 %% ================= PSD COMPARISON =================
