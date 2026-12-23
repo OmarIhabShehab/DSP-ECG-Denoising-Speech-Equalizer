@@ -43,13 +43,13 @@ ECG signals from the MIT-BIH Arrhythmia Database (360 Hz) are corrupted by three
 | Noise | Frequency | Cause |
 |---|---|---|
 | Baseline wander | < 0.5 Hz | Respiration & movement |
-| Power-line interference | 50 Hz | Electrical equipment |
+| Power-line interference | 60 Hz | Electrical equipment (the database was recorded in the USA) |
 | EMG noise | 20–150 Hz | Muscle activity |
 
 ### Filter Pipeline
 
 ```
-Raw ECG → HPF (0.5 Hz) → Notch (50 Hz) → LPF (100 Hz) → Clean ECG
+Raw ECG → HPF (0.5 Hz) → Notch (60 Hz) → LPF (100 Hz) → Clean ECG
 ```
 
 ### Designed Filters
@@ -60,15 +60,19 @@ Raw ECG → HPF (0.5 Hz) → Notch (50 Hz) → LPF (100 Hz) → Clean ECG
 | FIR Hamming HPF | FIR (Hamming) | 1000 | 0.5 Hz | ~41 dB |
 | Butterworth HPF | IIR Butterworth | 4 | 0.5 Hz | 60 dB |
 | Chebyshev HPF | IIR Cheby I | 4 | 0.5 Hz | 69 dB |
-| Notch Filter | IIR Notch Q=25 | 2 | 50 Hz | 40.2 dB |
+| Notch Filter | IIR Notch Q=25 | 2 | 60 Hz | Null at 60 Hz |
 | Butterworth LPF | IIR Butterworth | 20 | 100 Hz | 47.9 dB |
 | Chebyshev LPF | IIR Cheby I | 15 | 100 Hz | 86.1 dB |
 | FIR Kaiser LPF | FIR (Kaiser) | 1000 | 100 Hz | 96.8 dB |
 
 ### Results
-- All 4 filter pipelines achieved **~14.7–14.9 dB SNR improvement**
+- All 4 filter pipelines achieved **7.7–8.0 dB SNR improvement** on record 106 (power in the 0.5–40 Hz ECG band vs. power outside it)
+- The report gives 14.7–14.9 dB. Those runs read the 12-bit samples as 16-bit, so the numbers here replace them
+- Records are decoded from their native WFDB format 212 (12-bit samples) in `load_ecg.m`
 - Zero-phase filtering via `filtfilt()` — no time-shift in QRS complex
 - High-order IIR filters implemented in **SOS form** for numerical stability
+
+To reproduce, run `ecg_denoising_project.m` from inside `Project_I_ECG_Denoising/` (needs the Signal Processing Toolbox, and the DSP System Toolbox for `iirnotch`). The figures are saved to `Project_I_outputs/`.
 
 ---
 
